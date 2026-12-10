@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>냉장고 레시피</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1>🥕 냉장고 레시피</h1>
+    <ol class="steps" aria-label="진행 단계">
+      <li aria-current="step">1 재료 인식</li>
+      <li>2 레시피</li>
+      <li>3 내 레시피북</li>
+    </ol>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="upload-title">
+      <h2 id="upload-title">냉장고 사진 올리기</h2>
+      <div id="dropzone" class="dropzone">
+        <p id="drop-hint">사진을 여기에 끌어다 놓거나</p>
+        <img id="preview" alt="선택한 사진 미리보기" hidden>
+        <button type="button" id="pick" class="secondary">파일 선택</button>
+        <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="냉장고 사진 파일">
+        <p class="muted">JPG · PNG · WebP, 10MB 이하</p>
+      </div>
+      <button type="button" id="recognize" class="primary" disabled>재료 인식하기</button>
+      <p id="loading" class="loading" role="status" hidden>
+        <span class="spinner" aria-hidden="true"></span> 재료를 찾는 중이에요. 최대 1분 정도 걸려요.
+      </p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-labelledby="result-title">
+      <h2 id="result-title">재료 목록 <span id="count" class="muted"></span></h2>
+      <p id="empty" class="muted">사진을 인식하거나 재료를 직접 추가해 주세요.</p>
+      <ul id="chips" class="chips"></ul>
+      <form id="add-form" class="add-form">
+        <input type="text" id="add-input" maxlength="30" placeholder="재료 직접 추가 (예: 두부)" aria-label="추가할 재료 이름" autocomplete="off">
+        <button type="submit" class="secondary">추가</button>
+      </form>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <button type="button" id="next" class="primary" disabled>레시피 추천받기</button>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
