@@ -26,6 +26,20 @@ const SUPABASE_PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 // secret 키가 공개 키 자리에 잘못 들어간 경우에는 브라우저에 내려보내지 않는다
 const ACCOUNTS_ENABLED = Boolean(SUPABASE_URL && SUPABASE_PUBLIC_KEY?.startsWith('sb_publishable_'));
 
+const ON_VERCEL = Boolean(process.env.VERCEL);
+
+// 다른 사이트에서 보낸 요청은 거부한다
+function checkOrigin(req) {
+  const origin = req.headers.origin;
+  const expected = `${ON_VERCEL ? 'https' : 'http'}://${req.headers.host}`;
+  if (origin && origin !== expected) {
+    throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
+  }
+}
+
+// Vercel 에서는 프록시 뒤에 있으므로 헤더에서 접속자 주소를 읽는다
+const clientIp = (req) => (ON_VERCEL && req.headers['x-real-ip']) || req.socket.remoteAddress;
+
 const RATE_LIMIT_PER_MINUTE = 10;
 const TIMEOUT_MS = 60_000;
 const RECIPE_TIMEOUT_MS = 90_000;
@@ -267,23 +281,21 @@ const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', CSP);
   try {
-    // DNS 리바인딩 방지: 로컬 주소로 온 요청만 받는다
+    // DNS 리바인딩 방지: 로컬에서는 로컬 주소로 온 요청만 받는다.
+    // Vercel 은 프로젝트에 연결된 도메인의 요청만 넘겨주므로 검사하지 않는다.
     const host = req.headers.host ?? '';
-    if (![`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(host)) {
+    if (!ON_VERCEL && ![`localhost:${PORT}`, `127.0.0.1:${PORT}`].includes(host)) {
       throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
     }
     const { pathname } = new URL(req.url, `http://${host}`);
 
     if (req.method === 'POST' && Object.hasOwn(API_ROUTES, pathname)) {
-      const origin = req.headers.origin;
-      if (origin && origin !== `http://${host}`) {
-        throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
-      }
+      checkOrigin(req);
       if (!req.headers['content-type']?.startsWith('application/json')) {
         throw new AppError(415, 'bad_request', '요청 형식이 올바르지 않아요.');
       }
       const run = API_ROUTES[pathname](await readJson(req));
-      checkRateLimit(req.socket.remoteAddress);
+      checkRateLimit(clientIp(req));
       // 브라우저가 요청을 취소하면 모델 호출도 중단한다
       const client = new AbortController();
       res.on('close', () => {
@@ -302,11 +314,8 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === 'DELETE' && pathname === '/api/account') {
-      const origin = req.headers.origin;
-      if (origin && origin !== `http://${host}`) {
-        throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
-      }
-      checkRateLimit(req.socket.remoteAddress);
+      checkOrigin(req);
+      checkRateLimit(clientIp(req));
       await deleteAccount(req.headers.authorization);
       return sendJson(res, 200, { deleted: true });
     }
