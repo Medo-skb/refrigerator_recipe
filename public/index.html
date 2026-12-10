@@ -8,11 +8,22 @@
 </head>
 <body>
   <header>
-    <h1>🥕 냉장고 레시피</h1>
+    <div class="topbar">
+      <h1>🥕 냉장고 레시피</h1>
+      <nav id="account-nav" aria-label="내 계정" hidden>
+        <a id="login-link" class="link" href="#login">로그인</a>
+        <span id="user-menu" hidden>
+          <span id="nickname" class="muted"></span>
+          <a class="link" href="#book">내 레시피북</a>
+          <a class="link" href="#profile">프로필</a>
+          <button type="button" id="logout" class="secondary">로그아웃</button>
+        </span>
+      </nav>
+    </div>
     <ol class="steps" aria-label="진행 단계">
       <li id="step-1" aria-current="step">1 재료 인식</li>
       <li id="step-2">2 레시피</li>
-      <li>3 내 레시피북</li>
+      <li id="step-3">3 내 레시피북</li>
     </ol>
   </header>
 
@@ -112,7 +123,76 @@
     </section>
   </main>
 
+  <main id="view-login" class="narrow" hidden>
+    <section class="card" aria-labelledby="login-title">
+      <h2 id="login-title">로그인 / 회원가입</h2>
+      <form id="login-form" class="stack">
+        <label>이메일 <input type="email" id="email" autocomplete="email" required></label>
+        <label>비밀번호 <input type="password" id="password" autocomplete="current-password" minlength="6" required></label>
+        <button type="submit" class="primary">로그인</button>
+        <button type="button" id="signup" class="secondary">회원가입</button>
+      </form>
+      <button type="button" id="forgot" class="text-button">비밀번호를 잊었어요</button>
+      <button type="button" id="resend" class="text-button" hidden>확인 메일 다시 보내기</button>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <p id="login-notice" class="notice" role="status" hidden></p>
+      <p class="muted">이메일과 식단 선호, 저장한 레시피만 보관해요. 사진은 저장하지 않고, 계정을 삭제하면 모두 지워져요.</p>
+      <a class="link" href="#">← 돌아가기</a>
+    </section>
+  </main>
+
+  <main id="view-reset" class="narrow" hidden>
+    <section class="card" aria-labelledby="reset-title">
+      <h2 id="reset-title">새 비밀번호 설정</h2>
+      <form id="reset-form" class="stack">
+        <label>새 비밀번호 <input type="password" id="new-password" autocomplete="new-password" minlength="6" required></label>
+        <button type="submit" class="primary">변경하기</button>
+      </form>
+      <p id="reset-message" class="notice" role="status" hidden></p>
+    </section>
+  </main>
+
+  <main id="view-book" class="narrow wide-view" hidden>
+    <section class="results" aria-labelledby="book-title">
+      <h2 id="book-title">내 레시피북</h2>
+      <div class="filters">
+        <input type="search" id="search" placeholder="제목·재료 검색" aria-label="제목 또는 재료 검색">
+        <select id="sort" aria-label="정렬">
+          <option value="new">최신순</option>
+          <option value="time">조리시간순</option>
+        </select>
+        <label><input type="checkbox" id="favorites-only"> 즐겨찾기만</label>
+      </div>
+      <p id="book-message" class="notice" role="status" hidden></p>
+      <div id="book" class="recipes"></div>
+    </section>
+  </main>
+
+  <main id="view-profile" class="narrow" hidden>
+    <section class="card" aria-labelledby="profile-title">
+      <h2 id="profile-title">프로필 설정</h2>
+      <form id="profile-form" class="stack">
+        <label>닉네임 <input type="text" id="profile-nickname" maxlength="30"></label>
+        <label>기본 인원수 <input type="number" id="profile-servings" min="1" max="6" value="2" required></label>
+        <fieldset>
+          <legend>식단 제한</legend>
+          <label><input type="checkbox" name="profile-diet" value="채식"> 채식</label>
+          <label><input type="checkbox" name="profile-diet" value="비건"> 비건</label>
+          <label><input type="checkbox" name="profile-diet" value="저염"> 저염</label>
+          <label><input type="checkbox" name="profile-diet" value="글루텐프리"> 글루텐프리</label>
+        </fieldset>
+        <label>기피 재료 / 알레르기 (쉼표로 구분) <input type="text" id="profile-avoid" maxlength="200"></label>
+        <button type="submit" class="primary">저장</button>
+      </form>
+      <p id="profile-message" class="notice" role="status" hidden></p>
+      <button type="button" id="delete-account" class="text-button danger">계정 삭제</button>
+    </section>
+  </main>
+
   <script src="/app.js"></script>
   <script src="/recipes.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.0/dist/umd/supabase.js"
+    integrity="sha256-e56cZBCeFcM4+ljCvHfDL7HEWb1YfiL8a3LMqAo4hkU=" crossorigin="anonymous"></script>
+  <script src="/account.js"></script>
 </body>
 </html>

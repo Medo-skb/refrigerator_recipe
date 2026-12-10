@@ -40,7 +40,7 @@ function element(tag, text, className) {
   return node;
 }
 
-function recipeCard(recipe) {
+function recipeCard(recipe, { savable = true } = {}) {
   const card = element('details', '', 'card recipe');
   const summary = element('summary');
   const have = recipe.ingredients.filter((i) => i.have).length;
@@ -67,24 +67,37 @@ function recipeCard(recipe) {
 
   card.append(summary, element('h4', `재료 (${recipe.servings}인분)`), list, element('h4', '조리 순서'), steps);
   if (recipe.tips) card.append(element('p', `💡 ${recipe.tips}`, 'notice'));
+  // 3단계(account.js)가 준비된 경우에만 저장 버튼을 붙인다
+  if (savable) window.addSaveButton?.(card, recipe);
   return card;
 }
 
 function renderRecipes() {
-  $('recipes').replaceChildren(...result.recipes.map(recipeCard));
+  $('recipes').replaceChildren(...result.recipes.map((recipe) => recipeCard(recipe)));
   $('recipe-empty').hidden = result.recipes.length > 0 || recipeRequest !== null;
   $('suggest').textContent = result.recipes.length ? '다시 추천' : '추천받기';
   $('suggest').disabled = recipeRequest !== null;
   $('recipe-loading').hidden = recipeRequest === null;
 }
 
+const VIEWS = ['ingredients', 'recipes', 'login', 'reset', 'book', 'profile'];
+const VIEW_STEPS = { ingredients: 'step-1', recipes: 'step-2', book: 'step-3' };
+
+function currentView() {
+  const name = location.hash.slice(1);
+  if (name === 'recipes') return items.length ? 'recipes' : 'ingredients';
+  return VIEWS.includes(name) ? name : 'ingredients';
+}
+
 function showView() {
-  const recipes = location.hash === '#recipes' && items.length > 0;
-  $('view-ingredients').hidden = recipes;
-  $('view-recipes').hidden = !recipes;
-  $(recipes ? 'step-2' : 'step-1').setAttribute('aria-current', 'step');
-  $(recipes ? 'step-1' : 'step-2').removeAttribute('aria-current');
-  if (!recipes) return;
+  const view = currentView();
+  for (const name of VIEWS) $(`view-${name}`).hidden = name !== view;
+  for (const [name, step] of Object.entries(VIEW_STEPS)) {
+    if (name === view) $(step).setAttribute('aria-current', 'step');
+    else $(step).removeAttribute('aria-current');
+  }
+  window.onViewShown?.(view);
+  if (view !== 'recipes') return;
 
   $('summary').replaceChildren(...items.map((item) => element('li', item.name)));
   const changed = result.recipes.length && result.source !== ingredientKey();

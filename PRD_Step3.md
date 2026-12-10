@@ -129,7 +129,7 @@ create trigger on_auth_user_created
 |---|---|---|---|
 | `SUPABASE_URL` | 프로젝트 API 주소 | 가능 | 설정됨 |
 | `SUPABASE_SERVICE_ROLE_KEY` | 서버 전용 secret 키(`sb_secret_...`) | **금지** | 설정됨 |
-| `SUPABASE_PUBLISHABLE_KEY` | 브라우저용 공개 키(`sb_publishable_...`) | 가능 | **추가 필요** |
+| `SUPABASE_PUBLISHABLE_KEY` | 브라우저용 공개 키(`sb_publishable_...`) | 가능 | 설정됨 |
 
 - 서버는 브라우저에 `SUPABASE_URL`과 publishable 키만 전달한다. `.env` 전체를 내려보내지 않는다.
 

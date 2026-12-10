@@ -20,6 +20,12 @@ const VISION_MODEL = process.env.VISION_MODEL || 'nvidia/nemotron-3.5-super-vl:f
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_BODY_BYTES = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 1024;
+const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+// secret 키가 공개 키 자리에 잘못 들어간 경우에는 브라우저에 내려보내지 않는다
+const ACCOUNTS_ENABLED = Boolean(SUPABASE_URL && SUPABASE_PUBLIC_KEY?.startsWith('sb_publishable_'));
+
 const RATE_LIMIT_PER_MINUTE = 10;
 const TIMEOUT_MS = 60_000;
 const RECIPE_TIMEOUT_MS = 90_000;
@@ -28,8 +34,44 @@ const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/recipes.js': ['recipes.js', 'text/javascript; charset=utf-8'],
+  '/account.js': ['account.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://cdn.jsdelivr.net",
+  `connect-src 'self'${ACCOUNTS_ENABLED ? ` ${new URL(SUPABASE_URL).origin}` : ''}`,
+  "img-src 'self' blob: data:",
+  "frame-ancestors 'none'",
+].join('; ');
+
+// 계정 삭제: 요청자의 토큰을 확인하고, 그 토큰의 주인만 삭제한다
+async function deleteAccount(authorization) {
+  if (!ACCOUNTS_ENABLED || !SUPABASE_SECRET_KEY) {
+    throw new AppError(500, 'no_key', '서버에 Supabase 설정이 없어요.');
+  }
+  if (!/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization ?? '')) {
+    throw new AppError(401, 'unauthorized', '다시 로그인해 주세요.');
+  }
+  const signal = AbortSignal.timeout(15_000);
+  const me = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: SUPABASE_PUBLIC_KEY, Authorization: authorization },
+    signal,
+  });
+  const user = me.ok ? await me.json() : null;
+  if (!user?.id) throw new AppError(401, 'unauthorized', '다시 로그인해 주세요.');
+
+  const removed = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+    method: 'DELETE',
+    headers: { apikey: SUPABASE_SECRET_KEY },
+    signal,
+  });
+  if (!removed.ok) {
+    console.error('계정 삭제 실패:', removed.status);
+    throw new AppError(502, 'upstream', '계정을 삭제하지 못했어요. 다시 시도해 주세요.');
+  }
+}
 
 const PROMPT = [
   '이 사진에 보이는 식재료를 모두 찾아주세요.',
@@ -223,10 +265,7 @@ function sendJson(res, status, data) {
 
 const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader(
-    'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'",
-  );
+  res.setHeader('Content-Security-Policy', CSP);
   try {
     // DNS 리바인딩 방지: 로컬 주소로 온 요청만 받는다
     const host = req.headers.host ?? '';
@@ -251,6 +290,25 @@ const server = createServer(async (req, res) => {
         if (!res.writableEnded) client.abort();
       });
       return sendJson(res, 200, await run(client.signal));
+    }
+
+    if (req.method === 'GET' && pathname === '/api/config') {
+      // 브라우저에는 공개해도 되는 값만 내려보낸다
+      return sendJson(
+        res,
+        200,
+        ACCOUNTS_ENABLED ? { supabaseUrl: SUPABASE_URL, publishableKey: SUPABASE_PUBLIC_KEY } : {},
+      );
+    }
+
+    if (req.method === 'DELETE' && pathname === '/api/account') {
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) {
+        throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
+      }
+      checkRateLimit(req.socket.remoteAddress);
+      await deleteAccount(req.headers.authorization);
+      return sendJson(res, 200, { deleted: true });
     }
 
     const file = req.method === 'GET' && Object.hasOwn(STATIC_FILES, pathname) && STATIC_FILES[pathname];
