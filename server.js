@@ -1,4 +1,4 @@
-// 냉장고 재료 인식 서버 (외부 패키지 없음, Node 22+)
+// 냉장고 재료 인식·레시피 추천 서버 (외부 패키지 없음, Node 22+)
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,8 @@ try {
 } catch {
   // .env 가 없으면 이미 설정된 환경변수를 사용한다
 }
+// 환경변수를 읽은 뒤에 불러와야 RECIPE_MODEL 설정이 적용된다
+const { RECIPE_MODEL, readRecipeRequest, recipeMessages, parseRecipes } = await import('./recipe-model.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.OPENROUTER_API_KEY;
@@ -20,10 +22,12 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_BODY_BYTES = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 1024;
 const RATE_LIMIT_PER_MINUTE = 10;
 const TIMEOUT_MS = 60_000;
+const RECIPE_TIMEOUT_MS = 90_000;
 
 const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/recipes.js': ['recipes.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 
@@ -118,27 +122,12 @@ function parseIngredients(content) {
   return cleanNames([...(list ?? '').matchAll(/"([^"\\]+)"/g)].map((m) => m[1]));
 }
 
-async function askModel(image, signal) {
+async function askModel(payload, signal) {
   const response = await fetch(`${BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: VISION_MODEL,
-      // 재료 50개에 충분한 크기. 반복에 빠졌을 때 빨리 끊기 위해 작게 둔다
-      max_tokens: 700,
-      temperature: 0.5, // 낮으면 같은 단어 반복에 자주 빠지고, 높으면 없는 재료를 지어낸다
-      // 추론을 켜 두면 복잡한 사진에서 토큰을 모두 추론에 써 버려 답이 비어 온다
-      reasoning: { enabled: false },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: PROMPT },
-            { type: 'image_url', image_url: { url: image } },
-          ],
-        },
-      ],
-    }),
+    // 추론을 켜 두면 토큰을 모두 추론에 써 버려 답이 비어 올 수 있다
+    body: JSON.stringify({ reasoning: { enabled: false }, ...payload }),
     signal,
   });
   const body = await response.json().catch(() => null);
@@ -152,7 +141,7 @@ async function askModel(image, signal) {
       429,
       'rate_limit',
       daily
-        ? '오늘 무료 인식 횟수를 모두 사용했어요. 내일 다시 시도하거나 재료를 직접 추가해 주세요.'
+        ? '오늘 무료 AI 사용 횟수를 모두 사용했어요. 내일 다시 시도해 주세요.'
         : '요청이 많아요. 잠시 후 다시 시도해 주세요.',
     );
   }
@@ -160,28 +149,69 @@ async function askModel(image, signal) {
     // 본문을 받는 중에 시간이 초과되거나 취소된 경우
     signal.throwIfAborted();
     console.error('OpenRouter 오류:', status, body?.error?.message ?? '');
-    throw new AppError(502, 'upstream', '인식 서비스에 문제가 있어요. 다시 시도해 주세요.');
+    throw new AppError(502, 'upstream', 'AI 서비스에 문제가 있어요. 다시 시도해 주세요.');
   }
   const choice = body.choices[0];
-  // 인식 문제를 추적할 수 있도록 모델 응답을 남긴다 (사진과 키는 기록하지 않음)
+  // 문제를 추적할 수 있도록 모델 응답을 남긴다 (사진과 키는 기록하지 않음)
   console.log('모델 응답:', choice?.finish_reason, JSON.stringify(choice?.message?.content)?.slice(0, 300));
   return choice?.message?.content;
 }
 
 // 모델 응답이 돌아오면 성공으로 본다(무료 모델이라 재시도하지 않는다)
-async function recognize(image, clientSignal) {
+async function callModel(payload, clientSignal, timeoutMs) {
   if (!API_KEY) {
     throw new AppError(500, 'no_key', '서버에 API 키가 설정되지 않았어요.');
   }
-  const signal = AbortSignal.any([clientSignal, AbortSignal.timeout(TIMEOUT_MS)]);
+  const signal = AbortSignal.any([clientSignal, AbortSignal.timeout(timeoutMs)]);
   try {
-    return parseIngredients(await askModel(image, signal));
+    return await askModel(payload, signal);
   } catch (error) {
     if (error instanceof AppError) throw error;
-    console.error('인식 요청 실패:', error.name, error.message);
+    console.error('AI 요청 실패:', error.name, error.message);
     throw new AppError(504, 'network', '연결이 원활하지 않아요. 다시 시도해 주세요.');
   }
 }
+
+// 각 API 는 입력을 먼저 검증하고, 통과하면 모델을 호출하는 함수를 돌려준다
+const API_ROUTES = {
+  '/api/recognize': (body) => {
+    const image = validateImage(body?.image);
+    return async (signal) => {
+      const content = await callModel(
+        {
+          model: VISION_MODEL,
+          // 재료 50개에 충분한 크기. 반복에 빠졌을 때 빨리 끊기 위해 작게 둔다
+          max_tokens: 700,
+          temperature: 0.5, // 낮으면 같은 단어 반복에 자주 빠지고, 높으면 없는 재료를 지어낸다
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: PROMPT },
+                { type: 'image_url', image_url: { url: image } },
+              ],
+            },
+          ],
+        },
+        signal,
+        TIMEOUT_MS,
+      );
+      return { ingredients: parseIngredients(content) };
+    };
+  },
+  '/api/recipes': (body) => {
+    const request = readRecipeRequest(body);
+    if (!request) throw new AppError(400, 'no_ingredients', '재료를 먼저 추가해 주세요.');
+    return async (signal) => {
+      const content = await callModel(
+        { model: RECIPE_MODEL, max_tokens: 4000, temperature: 0.7, messages: recipeMessages(request) },
+        signal,
+        RECIPE_TIMEOUT_MS,
+      );
+      return { recipes: parseRecipes(content, request) };
+    };
+  },
+};
 
 function sendJson(res, status, data) {
   res.writeHead(status, {
@@ -205,7 +235,7 @@ const server = createServer(async (req, res) => {
     }
     const { pathname } = new URL(req.url, `http://${host}`);
 
-    if (req.method === 'POST' && pathname === '/api/recognize') {
+    if (req.method === 'POST' && Object.hasOwn(API_ROUTES, pathname)) {
       const origin = req.headers.origin;
       if (origin && origin !== `http://${host}`) {
         throw new AppError(403, 'forbidden', '허용되지 않은 접근이에요.');
@@ -213,15 +243,14 @@ const server = createServer(async (req, res) => {
       if (!req.headers['content-type']?.startsWith('application/json')) {
         throw new AppError(415, 'bad_request', '요청 형식이 올바르지 않아요.');
       }
-      const body = await readJson(req);
-      const image = validateImage(body?.image);
+      const run = API_ROUTES[pathname](await readJson(req));
       checkRateLimit(req.socket.remoteAddress);
       // 브라우저가 요청을 취소하면 모델 호출도 중단한다
       const client = new AbortController();
       res.on('close', () => {
         if (!res.writableEnded) client.abort();
       });
-      return sendJson(res, 200, { ingredients: await recognize(image, client.signal) });
+      return sendJson(res, 200, await run(client.signal));
     }
 
     const file = req.method === 'GET' && Object.hasOwn(STATIC_FILES, pathname) && STATIC_FILES[pathname];

@@ -259,9 +259,4 @@ $('add-form').addEventListener('submit', (event) => {
   commit();
 });
 
-$('next').addEventListener('click', () => {
-  save();
-  showNotice('재료 목록을 저장했어요. 레시피 추천은 2단계에서 연결됩니다.');
-});
-
 render();

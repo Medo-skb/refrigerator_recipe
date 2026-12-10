@@ -61,3 +61,26 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 .add-form { display: flex; gap: 8px; }
 .add-form input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* 2단계: 레시피 */
+#view-recipes { grid-template-columns: 1fr; }
+@media (min-width: 760px) { #view-recipes { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); } }
+.link { color: var(--accent); }
+#summary li { padding: 2px 12px; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.options label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; min-width: 0; }
+.options select, .options input[type="text"] { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; }
+.options fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; margin: 0; border: 1px solid var(--line); border-radius: 8px; }
+.options fieldset label { flex-direction: row; align-items: center; }
+.wide { grid-column: 1 / -1; }
+.results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.results > p { margin: 0; }
+.recipes { display: flex; flex-direction: column; gap: 12px; }
+.recipe { display: block; overflow-wrap: anywhere; }
+.recipe summary { cursor: pointer; }
+.recipe h3 { display: inline; font-size: 1.05rem; }
+.recipe summary p { margin: 4px 0 0; }
+.recipe h4 { margin: 16px 0 4px; }
+.recipe ol, .recipe ul { margin: 0; padding-left: 20px; }
+.recipe-ingredients { list-style: none; padding-left: 0 !important; }
+.missing { color: var(--danger); }

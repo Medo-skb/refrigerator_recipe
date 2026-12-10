@@ -10,13 +10,13 @@
   <header>
     <h1>🥕 냉장고 레시피</h1>
     <ol class="steps" aria-label="진행 단계">
-      <li aria-current="step">1 재료 인식</li>
-      <li>2 레시피</li>
+      <li id="step-1" aria-current="step">1 재료 인식</li>
+      <li id="step-2">2 레시피</li>
       <li>3 내 레시피북</li>
     </ol>
   </header>
 
-  <main>
+  <main id="view-ingredients">
     <section class="card" aria-labelledby="upload-title">
       <h2 id="upload-title">냉장고 사진 올리기</h2>
       <div id="dropzone" class="dropzone">
@@ -46,6 +46,73 @@
     </section>
   </main>
 
+  <main id="view-recipes" hidden>
+    <section class="card" aria-labelledby="options-title">
+      <h2 id="options-title">추천 조건</h2>
+      <ul id="summary" class="chips" aria-label="사용할 재료"></ul>
+      <a href="#" class="link">← 재료 수정</a>
+
+      <form id="options" class="options">
+        <label>인원수
+          <select id="servings">
+            <option value="1">1인</option>
+            <option value="2" selected>2인</option>
+            <option value="3">3인</option>
+            <option value="4">4인</option>
+            <option value="5">5인</option>
+            <option value="6">6인</option>
+          </select>
+        </label>
+        <label>조리시간
+          <select id="max-time">
+            <option value="">제한 없음</option>
+            <option value="15">15분 이내</option>
+            <option value="30">30분 이내</option>
+            <option value="60">60분 이내</option>
+          </select>
+        </label>
+        <label>스타일
+          <select id="style">
+            <option value="">상관없음</option>
+            <option>한식</option>
+            <option>중식</option>
+            <option>일식</option>
+            <option>양식</option>
+            <option>간단요리</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>식단 제한</legend>
+          <label><input type="checkbox" name="diet" value="채식"> 채식</label>
+          <label><input type="checkbox" name="diet" value="비건"> 비건</label>
+          <label><input type="checkbox" name="diet" value="저염"> 저염</label>
+          <label><input type="checkbox" name="diet" value="글루텐프리"> 글루텐프리</label>
+        </fieldset>
+        <label class="wide">기피 재료 (쉼표로 구분)
+          <input type="text" id="avoid" maxlength="200" placeholder="예: 새우, 땅콩">
+        </label>
+        <button type="submit" id="suggest" class="primary wide">추천받기</button>
+      </form>
+      <p class="muted">소금, 후추, 식용유, 설탕, 간장, 물은 있는 것으로 가정해요.</p>
+    </section>
+
+    <section class="results" aria-labelledby="recipes-title">
+      <h2 id="recipes-title">추천 레시피</h2>
+      <div id="recipe-loading" class="card" hidden>
+        <p class="loading" role="status">
+          <span class="spinner" aria-hidden="true"></span> 레시피를 만드는 중이에요. 최대 1분 30초 걸려요.
+        </p>
+        <button type="button" id="cancel" class="secondary">취소</button>
+      </div>
+      <p id="recipe-error" class="error" role="alert" hidden></p>
+      <p id="recipe-notice" class="notice" role="status" hidden></p>
+      <p id="recipe-empty" class="muted">조건을 고르고 "추천받기"를 눌러 주세요.</p>
+      <div id="recipes" class="recipes"></div>
+      <p class="muted">AI가 만든 레시피예요. 조리 전에 재료의 신선도와 알레르기 유발 성분을 확인하고, 고기·해산물·달걀은 충분히 익혀 드세요.</p>
+    </section>
+  </main>
+
   <script src="/app.js"></script>
+  <script src="/recipes.js"></script>
 </body>
 </html>
